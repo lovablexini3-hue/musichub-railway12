@@ -9,44 +9,6 @@ ARCHIVE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,200}$")
 AUDIUS_ID = re.compile(r"^[A-Za-z0-9]{1,30}$")
 
 
-class JamendoSource(Source):
-    id = "jamendo"
-    name = "Jamendo"
-    description = "Música libre y legal, canción completa. Requiere JAMENDO_CLIENT_ID."
-    homepage = "https://devportal.jamendo.com"
-    API = "https://api.jamendo.com/v3.0/tracks/"
-
-    def available(self):
-        return bool(settings.jamendo_client_id)
-
-    def unavailable_reason(self):
-        return None if self.available() else "Define JAMENDO_CLIENT_ID en las variables de entorno."
-
-    def _params(self, extra):
-        base = {"client_id": settings.jamendo_client_id, "format": "json", "audioformat": "mp32"}
-        base.update(extra)
-        return base
-
-    async def search(self, query, limit):
-        data = await fetch_json(self.API, self._params({"search": query, "limit": limit, "order": "popularity_total"}))
-        if data.get("headers", {}).get("status") == "failed":
-            raise SourceError(data["headers"].get("error_message") or "Jamendo rechazó la petición")
-        return [
-            make_track(self.id, r["id"], r.get("name"), r.get("artist_name"), r.get("duration"),
-                       r.get("image"), r.get("shareurl"))
-            for r in data.get("results", []) if r.get("id")
-        ]
-
-    async def resolve(self, track_id):
-        if not NUMERIC.match(track_id):
-            raise SourceError("ID de Jamendo inválido", 400)
-        data = await fetch_json(self.API, self._params({"id": track_id}))
-        results = data.get("results") or []
-        if not results or not results[0].get("audio"):
-            raise SourceError("Pista no encontrada", 404)
-        return make_stream(results[0]["audio"], "audio/mpeg")
-
-
 class AudiusSource(Source):
     id = "audius"
     name = "Audius"

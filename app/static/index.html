@@ -200,7 +200,7 @@ footer{padding:40px 0;color:var(--mute);font-size:14px}
 
 <script type="text/plain" id="lv-prompt-src">Crea un reproductor de música con letra sincronizada tipo karaoke usando esta API: __API__
 
-- Un buscador (texto + selector de fuente: youtube, soundcloud, audius, jamendo, archive).
+- Un buscador (texto + selector de fuente: youtube, ytmusic, soundcloud, audius, archive).
 - Al buscar, llama a GET __API__/api/song?q=TEXTO&source=FUENTE. Devuelve { track, stream_url, lyrics, alternatives }.
 - Pon stream_url en un <audio controls> y reprodúcelo automáticamente.
 - lyrics.lines es [{ time, text }] con "time" en segundos. Resalta la línea activa según audio.currentTime (evento timeupdate), haz scroll automático a ella y que al tocar una línea salte a ese momento.
@@ -219,7 +219,7 @@ type Track = { id: string; source: string; title: string; artist: string; thumbn
 type Lyrics = { synced: boolean; lines: Line[]; plain?: string | null; title?: string; artist?: string };
 type Song = { track: Track; stream_url: string; lyrics: Lyrics | null; alternatives: Track[] };
 
-const SOURCES = ["youtube", "soundcloud", "audius", "jamendo", "archive"];
+const SOURCES = ["youtube", "ytmusic", "soundcloud", "audius", "archive"];
 
 export default function MusicPlayer() {
   const [query, setQuery] = useState("");
