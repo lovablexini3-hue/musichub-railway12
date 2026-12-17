@@ -178,6 +178,42 @@ async def search(
     }
 
 
+@app.get("/api/related", tags=["música"], dependencies=[Depends(guard)])
+async def related(
+    source: str = Query("youtube"),
+    track_id: str = Query(..., alias="id", min_length=1, max_length=2000,
+                          description="Canción de partida. Varias separadas por coma mezclan sus radios (tus gustos)."),
+    q: str = Query("", max_length=200, description="'artista título', para sembrar desde fuentes que no son de YouTube"),
+    exclude: str = Query("", max_length=4000, description="IDs ya escuchados, separados por coma"),
+    limit: int = Query(30, ge=1, le=settings.max_limit),
+):
+    """Qué reproducir después: canciones relacionadas, no los resultados de la búsqueda."""
+    ytm = SOURCES["ytmusic"]
+    seeds = [x.strip() for x in track_id.split(",") if x.strip()][:5]
+    if source not in ("youtube", "ytmusic"):
+        vid = await ytm.first_video_id(q.strip()) if q.strip() else None
+        if not vid:
+            raise HTTPException(404, "No se encontraron canciones relacionadas")
+        seeds = [vid]
+    key = "rel:%s:%d" % (",".join(seeds), limit)
+    lists = cache.get(key)
+    if lists is None:
+        outcomes = await asyncio.gather(*[ytm.related(sd, limit, "youtube") for sd in seeds], return_exceptions=True)
+        lists = [o for o in outcomes if not isinstance(o, Exception)]
+        if not lists:
+            first = [o for o in outcomes if isinstance(o, SourceError)]
+            raise HTTPException(first[0].status if first else 502, str(first[0]) if first else "Error interno")
+        cache.set(key, lists, 600)
+    skip = set(seeds) | {x.strip() for x in exclude.split(",") if x.strip()}
+    seen, results = set(), []
+    for t in interleave(lists):
+        if t["id"] in skip or t["id"] in seen:
+            continue
+        seen.add(t["id"])
+        results.append(t)
+    return {"seeds": seeds, "results": results[:limit]}
+
+
 @app.get("/api/resolve", tags=["música"], dependencies=[Depends(guard)])
 async def resolve(
     request: Request,

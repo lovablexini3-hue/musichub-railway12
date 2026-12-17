@@ -323,6 +323,48 @@ class YTMusicSource(Source):
             ))
         return out
 
+    def _related_sync(self, track_id, limit):
+        try:
+            data = self._client().get_watch_playlist(track_id, radio=True, limit=limit + 1)
+        except Exception as exc:
+            raise SourceError("ytmusicapi falló: " + exc.__class__.__name__)
+        return [t for t in (data.get("tracks") or []) if t.get("videoId") and t["videoId"] != track_id][:limit]
+
+    async def related(self, track_id, limit, source_id=None):
+        """Radio de la canción: lo que YouTube Music reproduciría después."""
+        if not YOUTUBE_ID.match(track_id):
+            raise SourceError("ID inválido", 400)
+        async with _sem:
+            items = await asyncio.to_thread(self._related_sync, track_id, limit)
+        out = []
+        for r in items:
+            vid = r["videoId"]
+            if not YOUTUBE_ID.match(vid):
+                continue
+            artists = ", ".join(a.get("name", "") for a in (r.get("artists") or []) if a.get("name"))
+            thumbs = r.get("thumbnail") or []
+            mins = r.get("length") or ""
+            try:
+                parts = [int(x) for x in mins.split(":")]
+                dur = sum(p * 60 ** i for i, p in enumerate(reversed(parts)))
+            except ValueError:
+                dur = None
+            out.append(make_track(
+                source_id or self.id, vid, r.get("title"), artists, dur,
+                thumbs[-1].get("url") if thumbs else None,
+                "https://music.youtube.com/watch?v=" + vid,
+            ))
+        return out
+
+    async def first_video_id(self, query):
+        """Para sembrar la radio desde una canción de otra fuente."""
+        async with _sem:
+            results = await asyncio.to_thread(self._search_sync, query, 1)
+        for r in results:
+            if YOUTUBE_ID.match(r.get("videoId") or ""):
+                return r["videoId"]
+        return None
+
     async def resolve(self, track_id):
         if not YOUTUBE_ID.match(track_id):
             raise SourceError("ID inválido", 400)

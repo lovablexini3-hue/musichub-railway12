@@ -80,6 +80,7 @@ footer{padding:40px 0;color:var(--mute);font-size:14px}
 #now{min-width:0;flex:0 1 280px}
 #now b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #now span{font-size:13px;color:#aab3c8}
+#next{background:none;border:1px solid #556;color:#fff;border-radius:8px;font-size:18px;padding:6px 10px;cursor:pointer}
 #bar audio{flex:1;min-width:0;height:40px}
 @media (max-width:640px){#bar{flex-wrap:wrap}#now{flex-basis:100%}nav a{margin-left:12px}}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
@@ -102,6 +103,8 @@ footer{padding:40px 0;color:var(--mute);font-size:14px}
     </form>
     <div id="msg" role="status"></div>
     <ul class="results" id="results"></ul>
+    <h3 id="qtitle" hidden>A continuación · según la canción y lo que más escuchas</h3>
+    <ul class="results" id="queue"></ul>
     <div class="base"><span>Tu API está en</span><code id="base"></code><button class="copy" style="position:static" data-copy-base>Copiar URL</button></div>
   </div>
 
@@ -127,6 +130,7 @@ footer{padding:40px 0;color:var(--mute);font-size:14px}
         <tr><td><code>GET /api/sources</code></td><td>—</td><td>Lista las fuentes y si están activas.</td></tr>
         <tr><td><code>GET /api/search</code></td><td><code>q</code>, <code>source</code> (all o lista), <code>limit</code> (1–100, por defecto 50)</td><td>Busca y devuelve <code>results</code>, <code>by_source</code> y <code>errors</code>.</td></tr>
         <tr><td><code>GET /api/resolve</code></td><td><code>source</code>, <code>id</code>, <code>proxy</code> (auto, 1, 0)</td><td>Devuelve <code>stream_url</code>, la dirección que pones en <code>&lt;audio&gt;</code>.</td></tr>
+        <tr><td><code>GET /api/related</code></td><td><code>source</code>, <code>id</code> (una o varias, separadas por coma), <code>q</code>, <code>exclude</code></td><td>Canciones que siguen a la que suena (radio) mezcladas con tus gustos. Es lo que se reproduce después, no los resultados de la búsqueda.</td></tr>
         <tr><td><code>GET /api/play</code></td><td><code>t</code> (token firmado)</td><td>Reenvía el audio con soporte de saltos (Range).</td></tr>
         <tr><td><code>GET /api/health</code></td><td>—</td><td>Estado y versión de yt-dlp.</td></tr>
       </tbody>
@@ -142,6 +146,7 @@ footer{padding:40px 0;color:var(--mute);font-size:14px}
 <div id="bar" hidden>
   <img id="cover" alt="">
   <div id="now"><b id="ntitle"></b><span id="nartist"></span></div>
+  <button id="next" type="button" title="Siguiente">⏭</button>
   <audio id="audio" controls preload="none"></audio>
 </div>
 
@@ -198,6 +203,65 @@ footer{padding:40px 0;color:var(--mute);font-size:14px}
     }).catch(function (e) { setMsg(e.message, true); });
   });
 
+  // Gustos: cuántas veces reproduces cada canción (se guarda solo en este navegador)
+  var PLAYS = "mh_plays";
+  function loadPlays() { try { return JSON.parse(localStorage.getItem(PLAYS)) || {}; } catch (e) { return {}; } }
+  function recordPlay(t) {
+    var p = loadPlays(), k = t.source + ":" + t.id;
+    p[k] = p[k] || { t: t, n: 0 }; p[k].n++;
+    try { localStorage.setItem(PLAYS, JSON.stringify(p)); } catch (e) {}
+  }
+  function tasteSeeds(exceptId) {
+    var p = loadPlays();
+    return Object.keys(p).map(function (k) { return p[k]; })
+      .filter(function (x) { return x.t.id !== exceptId && /^[A-Za-z0-9_-]{11}$/.test(x.t.id) && /^(youtube|ytmusic)$/.test(x.t.source); })
+      .sort(function (a, b) { return b.n - a.n; }).slice(0, 2).map(function (x) { return x.t.id; });
+  }
+
+  // Cola: lo relacionado con la canción y tus gustos, nunca los resultados de la búsqueda
+  var queue = [], played = [], playing = null, refilling = false;
+  function renderQueue() {
+    var ul = $("#queue"); ul.innerHTML = "";
+    $("#qtitle").hidden = !queue.length;
+    queue.slice(0, 10).forEach(function (t) { ul.appendChild(card(t)); });
+  }
+  function refill(t) {
+    if (refilling) return Promise.resolve();
+    refilling = true;
+    var yt = /^(youtube|ytmusic)$/.test(t.source);
+    var ids = yt ? [t.id].concat(tasteSeeds(t.id)) : [];
+    var params = { source: t.source, id: ids.join(",") || t.id, q: [t.artist, t.title].join(" "), exclude: played.slice(-60).join(","), limit: 30 };
+    return api("/api/related", params).then(function (r) {
+      var have = {}; queue.forEach(function (x) { have[x.id] = 1; });
+      r.results.forEach(function (x) { if (!have[x.id]) queue.push(x); });
+      renderQueue();
+    }).catch(function () {}).then(function () { refilling = false; });
+  }
+  function playTrack(t, fromQueue) {
+    setMsg("Cargando audio…");
+    played.push(t.id); recordPlay(t); playing = t;
+    return api("/api/resolve", { source: t.source, id: t.id }).then(function (r) {
+      audio.src = r.stream_url;
+      $("#bar").hidden = false;
+      $("#cover").src = t.thumbnail || ""; $("#ntitle").textContent = t.title; $("#nartist").textContent = t.artist;
+      return audio.play();
+    }).then(function () {
+      setMsg("Reproduciendo: " + t.title);
+      if (!fromQueue) queue = [];
+      if (queue.length < 5) refill(t); else renderQueue();
+    }).catch(function (e) {
+      setMsg("No se pudo reproducir: " + e.message, true);
+      if (fromQueue) setTimeout(playNext, 800);
+    });
+  }
+  function playNext() {
+    var t = queue.shift();
+    if (t) { renderQueue(); return playTrack(t, true); }
+    if (playing) return refill(playing).then(function () { if (queue.length) playNext(); });
+  }
+  audio.addEventListener("ended", playNext);
+  $("#next").addEventListener("click", playNext);
+
   function card(t) {
     var li = document.createElement("li");
     var btn = document.createElement("button");
@@ -213,14 +277,9 @@ footer{padding:40px 0;color:var(--mute);font-size:14px}
     btn.addEventListener("click", function () {
       if (current) current.classList.remove("on");
       btn.classList.add("on"); current = btn;
-      setMsg("Cargando audio…");
-      api("/api/resolve", { source: t.source, id: t.id }).then(function (r) {
-        audio.src = r.stream_url;
-        $("#bar").hidden = false;
-        $("#cover").src = t.thumbnail || ""; $("#ntitle").textContent = t.title; $("#nartist").textContent = t.artist;
-        return audio.play();
-      }).then(function () { setMsg("Reproduciendo: " + t.title); })
-        .catch(function (e) { setMsg("No se pudo reproducir: " + e.message, true); });
+      var inQueue = queue.indexOf(t) >= 0;
+      if (inQueue) queue.splice(queue.indexOf(t), 1);
+      playTrack(t, inQueue);
     });
     return li;
   }
