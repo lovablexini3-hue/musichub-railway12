@@ -1,6 +1,9 @@
 import asyncio
 import html
+import os
 import re
+import tempfile
+import time
 
 from app.config import settings
 from app.sources.base import Source, SourceError, fetch_json, make_stream, make_track
@@ -19,6 +22,71 @@ MIME = {
 }
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
 _sem = asyncio.Semaphore(4)
+CACHE_DIR = os.path.join(tempfile.gettempdir(), "musichub_audio")
+CACHE_MAX_AGE = 3600
+# Títulos que indican videoclip / directo / letra, no la canción sola.
+_NOT_SONG = re.compile(
+    r"video\s*oficial|official\s*(music\s*)?video|videoclip|video\s*clip|music\s*video|"
+    r"lyric\s*video|video\s*lyric|\(video\)|\[video\]|en\s*vivo|\blive\b|reaction|"
+    r"karaoke|tutorial|full\s*album|\bmix\b|podcast|entrevista|interview",
+    re.I,
+)
+
+
+def only_songs(items, title_of, limit):
+    """Quita videoclips, directos y similares; si no queda nada, devuelve lo original."""
+    kept = [i for i in items if not _NOT_SONG.search(title_of(i) or "")]
+    return (kept or items)[:limit]
+
+
+def _cleanup_cache():
+    try:
+        now = time.time()
+        for name in os.listdir(CACHE_DIR):
+            path = os.path.join(CACHE_DIR, name)
+            if now - os.path.getmtime(path) > CACHE_MAX_AGE:
+                os.remove(path)
+    except OSError:
+        pass
+
+
+def _download_sync(vid):
+    """Descarga el audio con yt-dlp (mismas cookies/proxy) y devuelve la ruta local."""
+    from yt_dlp import YoutubeDL
+    from yt_dlp.utils import DownloadError
+
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    _cleanup_cache()
+    for name in os.listdir(CACHE_DIR):
+        if name.startswith(vid + ".") and not name.endswith(".part"):
+            return os.path.join(CACHE_DIR, name)
+    opts = _opts({
+        "skip_download": False,
+        "format": "bestaudio[ext=m4a][protocol^=http]/bestaudio[protocol^=http]",
+        "outtmpl": os.path.join(CACHE_DIR, "%(id)s.%(ext)s"),
+        "max_filesize": 60 * 1024 * 1024,
+    })
+    try:
+        with YoutubeDL(opts) as ydl:
+            info = ydl.extract_info("https://www.youtube.com/watch?v=" + vid, download=True)
+            path = ydl.prepare_filename(info)
+    except DownloadError as exc:
+        raise SourceError(_friendly(exc))
+    if not os.path.exists(path):
+        raise SourceError("No se pudo descargar el audio")
+    return path
+
+
+async def resolve_youtube(vid):
+    async with _sem:
+        try:
+            path = await asyncio.to_thread(_download_sync, vid)
+        except SourceError:
+            path = None
+    if path:
+        ext = path.rsplit(".", 1)[-1].lower()
+        return make_stream("file:" + path, mime=MIME.get(ext, "audio/mp4"), proxy=True)
+    return await run_resolve("https://www.youtube.com/watch?v=" + vid)
 _ISO_DUR = re.compile(r"^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$")
 API = "https://www.googleapis.com/youtube/v3/"
 
@@ -36,7 +104,7 @@ async def api_search(query, limit):
     key = settings.youtube_api_key
     found = await fetch_json(API + "search", {
         "part": "snippet", "type": "video", "q": query,
-        "maxResults": limit, "videoCategoryId": "10", "key": key,
+        "maxResults": min(50, limit * 3), "videoCategoryId": "10", "key": key,
     })
     items = [i for i in found.get("items", []) if (i.get("id") or {}).get("videoId")]
     if not items:
@@ -154,7 +222,7 @@ class YouTubeSource(Source):
     async def search(self, query, limit):
         if settings.youtube_api_key:
             try:
-                results = await api_search(query, limit)
+                results = only_songs(await api_search(query, limit), lambda r: r["title"], limit)
                 return [make_track(
                     self.id, r["id"], r["title"], r["uploader"], r["duration"],
                     r["thumb"] or "https://i.ytimg.com/vi/%s/mqdefault.jpg" % r["id"],
@@ -162,7 +230,7 @@ class YouTubeSource(Source):
                 ) for r in results]
             except SourceError:
                 pass  # cuota agotada o clave inválida: cae a yt-dlp
-        entries = await run_search("ytsearch", query, limit)
+        entries = only_songs(await run_search("ytsearch", query, limit * 2), lambda e: e.get("title"), limit)
         out = []
         for e in entries:
             vid = e.get("id")
@@ -178,7 +246,7 @@ class YouTubeSource(Source):
     async def resolve(self, track_id):
         if not YOUTUBE_ID.match(track_id):
             raise SourceError("ID de YouTube inválido", 400)
-        return await run_resolve("https://www.youtube.com/watch?v=" + track_id)
+        return await resolve_youtube(track_id)
 
 
 class SoundCloudSource(Source):
@@ -249,4 +317,4 @@ class YTMusicSource(Source):
     async def resolve(self, track_id):
         if not YOUTUBE_ID.match(track_id):
             raise SourceError("ID inválido", 400)
-        return await run_resolve("https://www.youtube.com/watch?v=" + track_id)
+        return await resolve_youtube(track_id)
