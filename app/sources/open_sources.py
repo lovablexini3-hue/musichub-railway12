@@ -180,3 +180,54 @@ class ITunesSource(Source):
             raise SourceError("Pista sin preview", 404)
         url = results[0]["previewUrl"]
         return make_stream(url, "audio/mp4" if url.endswith(".m4a") else "audio/mpeg")
+
+
+class RadioBrowserSource(Source):
+    id = "radio"
+    name = "Radio Browser"
+    description = "Emisoras de radio en directo de todo el mundo, sin clave."
+    homepage = "https://www.radio-browser.info"
+    HOSTS = ("fi1", "de1", "de2", "at1", "nl1")
+    UUID = re.compile(r"^[0-9a-fA-F-]{36}$")
+    MIME = {"MP3": "audio/mpeg", "AAC": "audio/aac", "AAC+": "audio/aac", "OGG": "audio/ogg"}
+
+    async def _call(self, path, params=None):
+        last = None
+        for h in self.HOSTS:
+            try:
+                return await fetch_json("https://%s.api.radio-browser.info/json/%s" % (h, path), params)
+            except SourceError as exc:
+                if exc.status == 404:
+                    raise
+                last = exc
+        raise last or SourceError("Radio Browser no responde")
+
+    async def search(self, query, limit):
+        data = await self._call("stations/search", {
+            "name": query, "limit": limit * 2, "hidebroken": "true",
+            "order": "clickcount", "reverse": "true",
+        })
+        out = []
+        for r in data:
+            if not r.get("stationuuid") or r.get("hls") or not r.get("url_resolved"):
+                continue
+            tags = ", ".join((r.get("tags") or "").split(",")[:3])
+            artist = " · ".join(x for x in (r.get("country"), tags) if x)
+            out.append(make_track(self.id, r["stationuuid"], (r.get("name") or "").strip(), artist,
+                                  None, r.get("favicon") or None, r.get("homepage") or None))
+            if len(out) >= limit:
+                break
+        return out
+
+    async def resolve(self, track_id):
+        if not self.UUID.match(track_id):
+            raise SourceError("ID de emisora inválido", 400)
+        data = await self._call("stations/byuuid/" + track_id)
+        if not data or not data[0].get("url_resolved"):
+            raise SourceError("Emisora no encontrada", 404)
+        st = data[0]
+        if st.get("hls"):
+            return make_stream(st["url_resolved"], "application/vnd.apple.mpegurl", hls=True)
+        return make_stream(st["url_resolved"], self.MIME.get((st.get("codec") or "").upper(), "audio/mpeg"),
+                           proxy=True)
+

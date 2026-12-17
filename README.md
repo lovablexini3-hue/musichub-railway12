@@ -10,6 +10,7 @@ SDK de JavaScript y ejemplos para copiar y pegar. Lista para Railway.
 | YouTube (yt-dlp) | completo | nada (ver aviso de bloqueos) |
 | YouTube Music (ytmusicapi + yt-dlp) | completo | nada |
 | SoundCloud (yt-dlp) | completo | nada |
+| Radio Browser (emisoras en directo) | directo | nada |
 | Audius | completo | nada |
 | Internet Archive | completo | nada |
 | Jamendo | completo | `JAMENDO_CLIENT_ID` (gratis) |
@@ -75,6 +76,7 @@ fetch, Python, Node, curl y discord.py.
 - `GET /api/search?q=...&source=all|youtube,soundcloud&limit=10`
 - `GET /api/resolve?source=...&id=...&proxy=auto|1|0` devuelve `stream_url`
 - `GET /api/play?t=TOKEN` reenvía el audio con Range; solo acepta tokens firmados por la API
+- `GET /api/lyrics?title=...&artist=...&duration=...` letra plana y sincronizada (LRCLIB)
 - `GET /api/health`
 - `/docs` documentación Swagger
 

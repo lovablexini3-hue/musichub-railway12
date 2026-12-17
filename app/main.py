@@ -16,6 +16,7 @@ from app.config import settings
 from app.netclient import close_client, get_client
 from app.security import RateLimiter, client_ip, make_token, read_token
 from app.sources import SOURCES, SourceError
+from app.sources.base import fetch_json
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("musichub")
@@ -212,6 +213,46 @@ async def related(
         seen.add(t["id"])
         results.append(t)
     return {"seeds": seeds, "results": results[:limit]}
+
+
+@app.get("/api/lyrics", tags=["música"], dependencies=[Depends(guard)])
+async def lyrics(
+    title: str = Query(..., min_length=1, max_length=200, description="Título de la canción"),
+    artist: str = Query("", max_length=200),
+    duration: int = Query(0, ge=0, le=7200, description="Duración en segundos (afina la coincidencia)"),
+):
+    """Letra de una canción vía LRCLIB: texto plano y, si existe, sincronizada (formato LRC)."""
+    key = "ly:%s:%s:%d" % (title.lower().strip(), artist.lower().strip(), duration)
+    data = cache.get(key)
+    if data is None:
+        params = {"track_name": title.strip()}
+        if artist.strip():
+            params["artist_name"] = artist.strip()
+        try:
+            results = await asyncio.wait_for(fetch_json("https://lrclib.net/api/search", params), timeout=20)
+        except SourceError as exc:
+            raise HTTPException(exc.status, str(exc))
+        except asyncio.TimeoutError:
+            raise HTTPException(504, "Tiempo de espera agotado")
+        results = [r for r in results if isinstance(r, dict) and (r.get("plainLyrics") or r.get("syncedLyrics"))]
+        if duration:
+            near = [r for r in results if abs((r.get("duration") or 0) - duration) <= 5]
+            results = near or results
+        if not results:
+            raise HTTPException(404, "No se encontró la letra")
+        results.sort(key=lambda r: not r.get("syncedLyrics"))
+        best = results[0]
+        data = {
+            "title": best.get("trackName"),
+            "artist": best.get("artistName"),
+            "album": best.get("albumName"),
+            "duration": best.get("duration"),
+            "plain": best.get("plainLyrics"),
+            "synced": best.get("syncedLyrics"),
+            "source": "lrclib.net",
+        }
+        cache.set(key, data, 86400)
+    return data
 
 
 @app.get("/api/resolve", tags=["música"], dependencies=[Depends(guard)])
