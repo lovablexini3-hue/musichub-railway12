@@ -342,7 +342,7 @@ async def song(
     for src in order:
         try:
             found = await search_one(src, query, 5)
-            found = [t for t in found if t.get("full") and _relevant(t, query) and not (t.get("duration") and t["duration"] < MIN_FULL_SECONDS)]
+            found = [t for t in found if t.get("full") and (_relevant(t, query) or (src is first and len(_words(query)) <= 2)) and not (t.get("duration") and t["duration"] < MIN_FULL_SECONDS)]
             if not found:
                 tried.append({"source": src.id, "error": "Sin resultados de canción completa"})
                 continue
