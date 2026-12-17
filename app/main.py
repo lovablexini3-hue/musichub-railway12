@@ -148,7 +148,7 @@ async def list_sources():
 async def search(
     q: str = Query(..., min_length=1, max_length=200, description="Texto a buscar"),
     source: str = Query("all", description="all, o una lista separada por comas: youtube,soundcloud,..."),
-    limit: int = Query(10, ge=1, le=settings.max_limit),
+    limit: int = Query(50, ge=1, le=settings.max_limit),
 ):
     query = q.strip()
     if not query:
