@@ -150,35 +150,6 @@ class ArchiveSource(Source):
         raise SourceError("El elemento no tiene audio reproducible", 404)
 
 
-class DeezerSource(Source):
-    id = "deezer"
-    name = "Deezer"
-    description = "Catálogo enorme, solo fragmentos de 30 segundos."
-    kind = "preview"
-    homepage = "https://developers.deezer.com"
-
-    async def search(self, query, limit):
-        data = await fetch_json("https://api.deezer.com/search", {"q": query, "limit": limit})
-        if "error" in data:
-            raise SourceError("Deezer rechazó la petición")
-        out = []
-        for r in data.get("data", []):
-            if not r.get("id"):
-                continue
-            album = r.get("album") or {}
-            out.append(make_track(self.id, r["id"], r.get("title"), (r.get("artist") or {}).get("name"),
-                                  r.get("duration"), album.get("cover_medium"), r.get("link"), full=False))
-        return out
-
-    async def resolve(self, track_id):
-        if not NUMERIC.match(track_id):
-            raise SourceError("ID de Deezer inválido", 400)
-        data = await fetch_json("https://api.deezer.com/track/" + track_id)
-        if data.get("error") or not data.get("preview"):
-            raise SourceError("Pista sin preview", 404)
-        return make_stream(data["preview"], "audio/mpeg")
-
-
 class ITunesSource(Source):
     id = "itunes"
     name = "iTunes"

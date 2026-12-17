@@ -13,7 +13,6 @@ SDK de JavaScript y ejemplos para copiar y pegar. Lista para Railway.
 | Audius | completo | nada |
 | Internet Archive | completo | nada |
 | Jamendo | completo | `JAMENDO_CLIENT_ID` (gratis) |
-| Deezer | 30 s | nada |
 | iTunes | 30 s | nada |
 
 ## Desplegar en Railway
@@ -56,7 +55,7 @@ YouTube bloquea con frecuencia las IPs de datacenter (Railway incluido) con el m
 1. Exporta un `cookies.txt` de YouTube desde una cuenta secundaria y pega su contenido en `YTDLP_COOKIES`, o
 2. usa un proxy residencial en `YTDLP_PROXY`.
 
-SoundCloud, Audius, Archive, Jamendo, Deezer e iTunes no sufren este problema.
+SoundCloud, Audius, Archive, Jamendo e iTunes no sufren este problema.
 Cada build instala la última versión de yt-dlp, así que redesplegar suele arreglar cambios de YouTube.
 
 ## Uso desde un HTML
