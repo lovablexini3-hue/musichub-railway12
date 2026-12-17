@@ -149,35 +149,3 @@ class ArchiveSource(Source):
                     return make_stream(url, mime)
         raise SourceError("El elemento no tiene audio reproducible", 404)
 
-
-class ITunesSource(Source):
-    id = "itunes"
-    name = "iTunes"
-    description = "Catálogo de Apple Music, solo fragmentos de 30 segundos."
-    kind = "preview"
-    homepage = "https://performance-partners.apple.com/search-api"
-
-    async def search(self, query, limit):
-        data = await fetch_json("https://itunes.apple.com/search",
-                                {"term": query, "media": "music", "entity": "song", "limit": limit})
-        out = []
-        for r in data.get("results", []):
-            if not r.get("trackId") or not r.get("previewUrl"):
-                continue
-            ms = r.get("trackTimeMillis")
-            out.append(make_track(self.id, r["trackId"], r.get("trackName"), r.get("artistName"),
-                                  (ms // 1000) if ms else None,
-                                  (r.get("artworkUrl100") or "").replace("100x100", "300x300") or None,
-                                  r.get("trackViewUrl"), full=False))
-        return out
-
-    async def resolve(self, track_id):
-        if not NUMERIC.match(track_id):
-            raise SourceError("ID de iTunes inválido", 400)
-        data = await fetch_json("https://itunes.apple.com/lookup", {"id": track_id})
-        results = data.get("results") or []
-        if not results or not results[0].get("previewUrl"):
-            raise SourceError("Pista sin preview", 404)
-        url = results[0]["previewUrl"]
-        return make_stream(url, "audio/mp4" if url.endswith(".m4a") else "audio/mpeg")
-

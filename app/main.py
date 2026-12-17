@@ -235,21 +235,42 @@ def parse_lrc(text):
     return lines
 
 
+def _clean_title(title):
+    t = re.sub(r"[\(\[][^\)\]]*[\)\]]", "", title or "")
+    t = re.sub(r"(?i)\b(official|video|audio|lyrics?|letra|hd|4k)\b", "", t)
+    return re.sub(r"\s+", " ", t).strip(" -|")
+
+
+async def _lrclib(params):
+    try:
+        res = await asyncio.wait_for(fetch_json("https://lrclib.net/api/search", params), timeout=20)
+    except SourceError as exc:
+        if exc.status == 404:
+            return []
+        raise HTTPException(exc.status, str(exc))
+    except asyncio.TimeoutError:
+        raise HTTPException(504, "Tiempo de espera agotado")
+    return [r for r in res if isinstance(r, dict) and (r.get("plainLyrics") or r.get("syncedLyrics"))]
+
+
 async def find_lyrics(title, artist="", duration=0):
     key = "ly2:%s:%s:%d" % (title.lower().strip(), artist.lower().strip(), duration)
     data = cache.get(key)
     if data is not None:
         return data
-    params = {"track_name": title.strip()}
+    clean = _clean_title(title) or title.strip()
+    attempts = [{"track_name": title.strip()}]
     if artist.strip():
-        params["artist_name"] = artist.strip()
-    try:
-        results = await asyncio.wait_for(fetch_json("https://lrclib.net/api/search", params), timeout=20)
-    except SourceError as exc:
-        raise HTTPException(exc.status, str(exc))
-    except asyncio.TimeoutError:
-        raise HTTPException(504, "Tiempo de espera agotado")
-    results = [r for r in results if isinstance(r, dict) and (r.get("plainLyrics") or r.get("syncedLyrics"))]
+        attempts[0]["artist_name"] = artist.strip()
+    if clean != title.strip():
+        attempts.append({"track_name": clean, **({"artist_name": artist.strip()} if artist.strip() else {})})
+    attempts.append({"q": ("%s %s" % (artist, clean)).strip()})
+    attempts.append({"q": clean})
+    results = []
+    for params in attempts:
+        results = await _lrclib(params)
+        if results:
+            break
     if duration:
         near = [r for r in results if abs((r.get("duration") or 0) - duration) <= 5]
         results = near or results
@@ -283,42 +304,79 @@ async def lyrics(
     return await find_lyrics(title, artist, duration)
 
 
+FALLBACK_ORDER = ("youtube", "ytmusic", "audius", "jamendo", "archive", "soundcloud")
+MIN_FULL_SECONDS = 60  # por debajo de esto se considera un fragmento, no una canción
+
+
+def _words(text):
+    return {w for w in re.findall(r"\w+", (text or "").lower()) if len(w) > 1}
+
+
+def _relevant(track, query):
+    """Al menos la mitad de las palabras buscadas deben aparecer en título o artista."""
+    want = _words(query)
+    have = _words(track.get("title")) | _words(track.get("artist"))
+    return not want or len(want & have) * 2 >= len(want)
+
+
 @app.get("/api/song", tags=["música"], dependencies=[Depends(guard)])
 async def song(
     request: Request,
     q: str = Query(..., min_length=1, max_length=200, description="'artista título'"),
-    source: str = Query("youtube", description="Fuente donde buscar (una sola)"),
+    source: str = Query("youtube", description="Fuente preferida; si falla se prueban las demás"),
+    fallback: bool = Query(True, description="Probar otras fuentes si la preferida falla"),
 ):
     """Todo en un solo link: la mejor coincidencia con su audio (`stream_url`) y su letra sincronizada."""
     query = q.strip()
     if not query:
         raise HTTPException(422, "La búsqueda está vacía")
-    src = pick_sources(source)[0]
-    try:
-        found = await search_one(src, query, 5)
-    except SourceError as exc:
-        raise HTTPException(exc.status, str(exc))
-    except asyncio.TimeoutError:
-        raise HTTPException(504, "Tiempo de espera agotado")
-    if not found:
-        raise HTTPException(404, "No se encontró la canción")
-    track = found[0]
-    audio_info, lyr = await asyncio.gather(
-        resolve(request, track["source"], track["id"], "auto"),
-        find_lyrics(track["title"], track["artist"], track["duration"] or 0),
-        return_exceptions=True,
-    )
-    if isinstance(audio_info, Exception):
-        raise audio_info
-    if isinstance(lyr, HTTPException) and lyr.status_code != 404:
-        log.warning("Letra falló: %s", lyr.detail)
-    return {
-        "track": track,
-        "audio": audio_info,
-        "stream_url": audio_info["stream_url"],
-        "lyrics": None if isinstance(lyr, Exception) else lyr,
-        "alternatives": found[1:],
-    }
+    first = pick_sources(source)[0]
+    order = [first]
+    if fallback:
+        for sid in FALLBACK_ORDER:
+            cand = SOURCES.get(sid)
+            if cand and cand.available() and cand not in order:
+                order.append(cand)
+
+    tried = []
+    for src in order:
+        try:
+            found = await search_one(src, query, 5)
+            found = [t for t in found if t.get("full") and _relevant(t, query) and not (t.get("duration") and t["duration"] < MIN_FULL_SECONDS)]
+            if not found:
+                tried.append({"source": src.id, "error": "Sin resultados de canción completa"})
+                continue
+            track = found[0]
+            audio_info = await resolve(request, track["source"], track["id"], "auto")
+        except SourceError as exc:
+            tried.append({"source": src.id, "error": str(exc)})
+            continue
+        except HTTPException as exc:
+            tried.append({"source": src.id, "error": str(exc.detail)})
+            continue
+        except asyncio.TimeoutError:
+            tried.append({"source": src.id, "error": "Tiempo de espera agotado"})
+            continue
+        except Exception as exc:
+            log.error("Fallo en %s: %r", src.id, exc)
+            tried.append({"source": src.id, "error": "Error interno"})
+            continue
+        try:
+            lyr = await find_lyrics(track["title"], track["artist"], track["duration"] or 0)
+        except HTTPException:
+            lyr = None
+        return {
+            "track": track,
+            "source_used": src.id,
+            "fell_back": src is not first,
+            "tried": tried,
+            "stream_url": audio_info["stream_url"],
+            "audio": audio_info,
+            "lyrics": lyr,
+            "alternatives": found[1:],
+        }
+    raise HTTPException(502, "Ninguna fuente pudo darte la canción: " + "; ".join(
+        "%s (%s)" % (t["source"], t["error"]) for t in tried))
 
 
 @app.get("/api/resolve", tags=["música"], dependencies=[Depends(guard)])
