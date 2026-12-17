@@ -113,7 +113,7 @@ footer{padding:40px 0;color:var(--mute);font-size:14px}
 
   <div class="hero">
     <h1>Una API para escuchar música de todas partes</h1>
-    <p class="lead">Busca en YouTube, SoundCloud, Audius y más desde un solo endpoint, sin cuentas ni claves. Prueba una búsqueda aquí y luego copia el código a tu HTML.</p>
+    <p class="lead">Busca en YouTube, YouTube Music, SoundCloud y más desde un solo endpoint, sin cuentas ni claves. Prueba una búsqueda aquí y luego copia el código a tu HTML.</p>
     <form class="search" id="form">
       <input id="q" placeholder="Artista o canción" autocomplete="off" aria-label="Buscar música">
       <select id="src" aria-label="Fuente"><option value="all">Todas las fuentes</option></select>
@@ -200,7 +200,7 @@ footer{padding:40px 0;color:var(--mute);font-size:14px}
 
 <script type="text/plain" id="lv-prompt-src">Crea un reproductor de música con letra sincronizada tipo karaoke usando esta API: __API__
 
-- Un buscador (texto + selector de fuente: youtube, ytmusic, soundcloud, audius, archive).
+- Un buscador (texto + selector de fuente: youtube, ytmusic, soundcloud, archive).
 - Al buscar, llama a GET __API__/api/song?q=TEXTO&source=FUENTE. Devuelve { track, stream_url, lyrics, alternatives }.
 - Pon stream_url en un <audio controls> y reprodúcelo automáticamente.
 - lyrics.lines es [{ time, text }] con "time" en segundos. Resalta la línea activa según audio.currentTime (evento timeupdate), haz scroll automático a ella y que al tocar una línea salte a ese momento.
@@ -219,7 +219,7 @@ type Track = { id: string; source: string; title: string; artist: string; thumbn
 type Lyrics = { synced: boolean; lines: Line[]; plain?: string | null; title?: string; artist?: string };
 type Song = { track: Track; stream_url: string; lyrics: Lyrics | null; alternatives: Track[] };
 
-const SOURCES = ["youtube", "ytmusic", "soundcloud", "audius", "archive"];
+const SOURCES = ["youtube", "ytmusic", "soundcloud", "archive"];
 
 export default function MusicPlayer() {
   const [query, setQuery] = useState("");
@@ -577,7 +577,7 @@ export default function MusicPlayer() {
     { name: "Bot de Discord", lang: "py", code:
       'import discord, requests\n\nAPI = "' + O + '"\n\ndef buscar_stream(texto, fuente="youtube"):\n    b = requests.get(API + "/api/search", params={"q": texto, "source": fuente, "limit": 1}, timeout=60).json()\n    if not b["results"]:\n        return None, None\n    t = b["results"][0]\n    r = requests.get(API + "/api/resolve", params={"source": t["source"], "id": t["id"]}, timeout=60).json()\n    return t, r["stream_url"]\n\n# Dentro de tu comando, con vc = voice_client ya conectado:\n# t, url = buscar_stream("daft punk")\n# vc.play(discord.FFmpegPCMAudio(url,\n#     before_options="-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5",\n#     options="-vn"))' },
     { name: "Node.js", lang: "js", code:
-      'const API = "' + O + '";\n\nconst busqueda = await (await fetch(`${API}/api/search?q=daft%20punk&source=audius&limit=3`)).json();\nconst pista = busqueda.results[0];\nconst { stream_url } = await (await fetch(`${API}/api/resolve?source=${pista.source}&id=${encodeURIComponent(pista.id)}`)).json();\nconsole.log(pista.title, stream_url);' },
+      'const API = "' + O + '";\n\nconst busqueda = await (await fetch(`${API}/api/search?q=daft%20punk&source=soundcloud&limit=3`)).json();\nconst pista = busqueda.results[0];\nconst { stream_url } = await (await fetch(`${API}/api/resolve?source=${pista.source}&id=${encodeURIComponent(pista.id)}`)).json();\nconsole.log(pista.title, stream_url);' },
     { name: "curl", lang: "sh", code:
       'curl "' + O + '/api/search?q=daft+punk&source=all&limit=5"\n\ncurl "' + O + '/api/resolve?source=youtube&id=VIDEO_ID"' }
   ];
