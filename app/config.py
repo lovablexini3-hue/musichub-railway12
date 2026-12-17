@@ -14,6 +14,20 @@ def _int(name, default):
         return default
 
 
+def _proxy(raw):
+    """Devuelve una URL de proxy válida o "" (ignora valores basura como "n")."""
+    raw = raw.strip()
+    if not raw:
+        return ""
+    if "://" not in raw:
+        raw = "http://" + raw
+    rest = raw.split("://", 1)[1].rsplit("@", 1)[-1]
+    host, _, port = rest.partition(":")
+    if "." not in host or not port.split("/")[0].isdigit():
+        return ""
+    return raw
+
+
 def _csv(name):
     return [x.strip() for x in os.getenv(name, "").split(",") if x.strip()]
 
@@ -53,7 +67,8 @@ class Settings(object):
         self.rate_limit_per_min = _int("RATE_LIMIT_PER_MIN", 120)
         self.cors_origins = _csv("CORS_ORIGINS") or ["*"]
         self.jamendo_client_id = os.getenv("JAMENDO_CLIENT_ID", "").strip()
-        self.ytdlp_proxy = os.getenv("YTDLP_PROXY", "").strip()
+        self.ytdlp_proxy = _proxy(os.getenv("YTDLP_PROXY", ""))
+        self.youtube_api_key = os.getenv("YOUTUBE_API_KEY", "").strip()
         self.public_base_url = os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/")
         self.search_ttl = _int("SEARCH_CACHE_TTL", 300)
         self.resolve_ttl = _int("RESOLVE_CACHE_TTL", 1200)
