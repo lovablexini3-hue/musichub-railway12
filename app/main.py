@@ -304,7 +304,7 @@ async def lyrics(
     return await find_lyrics(title, artist, duration)
 
 
-FALLBACK_ORDER = tuple(SOURCES)  # misma prioridad que SOURCES: youtube, ytmusic, soundcloud, audius, archive
+FALLBACK_ORDER = tuple(SOURCES)  # misma prioridad que SOURCES: youtube, ytmusic, soundcloud, archive
 MIN_FULL_SECONDS = 60  # por debajo de esto se considera un fragmento, no una canción
 
 

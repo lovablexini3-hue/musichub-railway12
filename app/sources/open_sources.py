@@ -6,64 +6,6 @@ from app.sources.base import Source, SourceError, fetch_json, make_stream, make_
 
 NUMERIC = re.compile(r"^[0-9]{1,20}$")
 ARCHIVE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,200}$")
-AUDIUS_ID = re.compile(r"^[A-Za-z0-9]{1,30}$")
-
-
-class AudiusSource(Source):
-    id = "audius"
-    name = "Audius"
-    description = "Plataforma descentralizada, canción completa, API pública."
-    homepage = "https://audius.co"
-    DIRECTORY = "https://api.audius.co"
-
-    def __init__(self):
-        self._hosts = []
-        self._hosts_at = 0
-
-    async def _get_hosts(self):
-        import time
-        if self._hosts and time.time() - self._hosts_at < 3600:
-            return self._hosts
-        data = await fetch_json(self.DIRECTORY)
-        hosts = [h.rstrip("/") for h in data.get("data", []) if isinstance(h, str) and h.startswith("https://")]
-        if not hosts:
-            raise SourceError("Audius no devolvió servidores")
-        self._hosts = hosts
-        self._hosts_at = time.time()
-        return hosts
-
-    async def _call(self, path, params):
-        last = None
-        for host in (await self._get_hosts())[:3]:
-            try:
-                p = {"app_name": settings.app_name}
-                p.update(params)
-                return host, await fetch_json(host + path, p)
-            except SourceError as exc:
-                if exc.status == 404:
-                    raise
-                last = exc
-        self._hosts = []
-        raise last or SourceError("Audius no responde")
-
-    async def search(self, query, limit):
-        host, data = await self._call("/v1/tracks/search", {"query": query})
-        out = []
-        for r in data.get("data", [])[:limit]:
-            art = r.get("artwork") or {}
-            out.append(make_track(
-                self.id, r.get("id"), r.get("title"), (r.get("user") or {}).get("name"),
-                r.get("duration"), art.get("480x480") or art.get("150x150"),
-                "https://audius.co" + r["permalink"] if r.get("permalink") else None,
-            ))
-        return out
-
-    async def resolve(self, track_id):
-        if not AUDIUS_ID.match(track_id):
-            raise SourceError("ID de Audius inválido", 400)
-        hosts = await self._get_hosts()
-        url = "%s/v1/tracks/%s/stream?app_name=%s" % (hosts[0], track_id, settings.app_name)
-        return make_stream(url, "audio/mpeg")
 
 
 class ArchiveSource(Source):
