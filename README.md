@@ -12,7 +12,6 @@ SDK de JavaScript y ejemplos para copiar y pegar. Lista para Railway.
 | SoundCloud (yt-dlp) | completo | nada |
 | Audius | completo | nada |
 | Internet Archive | completo | nada |
-| Jamendo | completo | `JAMENDO_CLIENT_ID` (gratis) |
 
 ## Desplegar en Railway
 
@@ -41,7 +40,6 @@ Railway detecta el `Dockerfile` y usa `/api/health` como healthcheck.
 Mira `.env.example`. Las importantes:
 
 - `SECRET_KEY`: cadena larga fija. Sin ella los enlaces de streaming caducan en cada redeploy.
-- `JAMENDO_CLIENT_ID`: activa Jamendo.
 - `API_KEYS`: si la defines, la API exige `x-api-key` o `?key=`. Vacía = abierta a todos.
 - `RATE_LIMIT_PER_MIN`: límite por IP (120 por defecto).
 - `YTDLP_COOKIES` / `YTDLP_PROXY`: ver el aviso siguiente.
@@ -54,7 +52,7 @@ YouTube bloquea con frecuencia las IPs de datacenter (Railway incluido) con el m
 1. Exporta un `cookies.txt` de YouTube desde una cuenta secundaria y pega su contenido en `YTDLP_COOKIES`, o
 2. usa un proxy residencial en `YTDLP_PROXY`.
 
-SoundCloud, Audius, Archive y Jamendo no sufren este problema.
+SoundCloud, Audius y Archive no sufren este problema.
 Cada build instala la última versión de yt-dlp, así que redesplegar suele arreglar cambios de YouTube.
 
 ## Uso desde un HTML

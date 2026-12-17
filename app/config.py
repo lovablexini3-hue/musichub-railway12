@@ -66,7 +66,6 @@ class Settings(object):
         self.api_keys = set(_csv("API_KEYS"))
         self.rate_limit_per_min = _int("RATE_LIMIT_PER_MIN", 120)
         self.cors_origins = _csv("CORS_ORIGINS") or ["*"]
-        self.jamendo_client_id = os.getenv("JAMENDO_CLIENT_ID", "").strip()
         self.ytdlp_proxy = _proxy(os.getenv("YTDLP_PROXY", ""))
         self.youtube_api_key = os.getenv("YOUTUBE_API_KEY", "").strip()
         self.public_base_url = os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/")
