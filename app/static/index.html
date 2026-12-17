@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MusicHub API</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#eceff4; --card:#f8f9fc; --ink:#111827; --mute:#5d6678; --line:#cdd4e1;
+  --cobalt:#2c46f0; --cobalt-d:#1f33b8; --rec:#e5304f; --ok:#12805c; --warn:#a15c00;
+  --code-bg:#121726; --code-fg:#e4e9f7;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 "Bricolage Grotesque",system-ui,sans-serif;padding-bottom:110px}
+a{color:var(--cobalt)}
+.wrap{max-width:1040px;margin:0 auto;padding:0 22px}
+header.top{display:flex;justify-content:space-between;align-items:center;padding:18px 0}
+.brand{font-weight:800;font-size:20px;letter-spacing:-.02em}
+.brand i{display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--rec);margin-right:8px;box-shadow:0 0 0 4px rgba(229,48,79,.18)}
+nav a{margin-left:20px;text-decoration:none;color:var(--ink);font-weight:500}
+nav a:hover{color:var(--cobalt)}
+
+.hero{padding:34px 0 18px}
+h1{font-size:clamp(34px,6vw,64px);line-height:1.02;margin:0 0 14px;letter-spacing:-.035em;font-weight:800;max-width:15ch}
+.lead{color:var(--mute);max-width:56ch;margin:0 0 24px;font-size:18px}
+.search{display:flex;gap:10px;flex-wrap:wrap;background:var(--card);border:2px solid var(--ink);border-radius:14px;padding:10px}
+.search input{flex:1;min-width:180px;border:0;background:transparent;font:inherit;font-size:19px;padding:8px 10px;outline:none}
+.search select{border:1px solid var(--line);border-radius:9px;background:#fff;font:inherit;padding:8px 10px}
+.btn{border:0;border-radius:9px;background:var(--cobalt);color:#fff;font:inherit;font-weight:700;padding:10px 22px;cursor:pointer}
+.btn:hover{background:var(--cobalt-d)}
+.btn:focus-visible,.search input:focus-visible,select:focus-visible,.tab:focus-visible,.copy:focus-visible{outline:3px solid var(--rec);outline-offset:2px}
+#msg{min-height:26px;margin:10px 2px;color:var(--mute);font-size:15px}
+#msg.err{color:var(--rec)}
+.results{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}
+.track{display:flex;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:9px;cursor:pointer;text-align:left;width:100%;font:inherit;color:inherit}
+.track:hover{border-color:var(--ink)}
+.track.on{border-color:var(--rec);box-shadow:inset 4px 0 0 var(--rec)}
+.track img{width:56px;height:56px;border-radius:8px;object-fit:cover;background:#cfd6e6;flex:none}
+.track .t{font-weight:700;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.track .a{font-size:13px;color:var(--mute);margin-top:2px}
+.badge{display:inline-block;font-size:12px;padding:1px 7px;border-radius:99px;border:1px solid var(--line);margin-left:4px;vertical-align:1px}
+.badge.prev{color:var(--warn);border-color:#e3c48f}
+
+section{padding:46px 0 6px}
+h2{font-size:30px;letter-spacing:-.025em;margin:0 0 6px;font-weight:800}
+.sub{color:var(--mute);margin:0 0 20px;max-width:62ch}
+
+.base{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:22px}
+.base code,.pill{font-family:"IBM Plex Mono",monospace;font-size:14px;background:var(--code-bg);color:var(--code-fg);padding:8px 12px;border-radius:8px}
+
+.sources{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.src{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:13px 14px}
+.src b{display:flex;align-items:center;gap:8px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--ok)}
+.src.off .dot{background:#b3bac8}
+.src p{margin:4px 0 0;font-size:14px;color:var(--mute)}
+
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.tab{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:6px 15px;font:inherit;font-weight:500;cursor:pointer}
+.tab[aria-selected="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
+.codebox{position:relative;background:var(--code-bg);border-radius:12px}
+.codebox pre{margin:0;padding:18px 18px 18px;overflow:auto;color:var(--code-fg);font:13.5px/1.6 "IBM Plex Mono",monospace;max-height:460px}
+.copy{position:absolute;top:10px;right:10px;border:1px solid #3a4262;background:#1d2440;color:#fff;border-radius:7px;padding:5px 12px;font:inherit;font-size:13px;cursor:pointer}
+.copy:hover{background:#2a3358}
+
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:14.5px}
+th,td{text-align:left;padding:10px 13px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+td code{font-family:"IBM Plex Mono",monospace;font-size:13px}
+.scroll{overflow-x:auto}
+.note{background:#fff7e0;border:1px solid #ecd48e;border-radius:12px;padding:13px 16px;max-width:70ch}
+footer{padding:40px 0;color:var(--mute);font-size:14px}
+
+#bar{position:fixed;left:0;right:0;bottom:0;background:var(--ink);color:#fff;padding:10px 18px;display:flex;gap:14px;align-items:center;z-index:10}
+#bar img{width:46px;height:46px;border-radius:7px;object-fit:cover;background:#2b3347}
+#now{min-width:0;flex:0 1 280px}
+#now b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#now span{font-size:13px;color:#aab3c8}
+#bar audio{flex:1;min-width:0;height:40px}
+@media (max-width:640px){#bar{flex-wrap:wrap}#now{flex-basis:100%}nav a{margin-left:12px}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand"><i></i>MusicHub API</div>
+    <nav><a href="#fuentes">Fuentes</a><a href="#copiar">Copiar a tu HTML</a><a href="#endpoints">Endpoints</a><a href="/docs">Swagger</a></nav>
+  </header>
+
+  <div class="hero">
+    <h1>Una API para escuchar música de todas partes</h1>
+    <p class="lead">Busca en YouTube, SoundCloud, Audius y más desde un solo endpoint, sin cuentas ni claves. Prueba una búsqueda aquí y luego copia el código a tu HTML.</p>
+    <form class="search" id="form">
+      <input id="q" placeholder="Artista o canción" autocomplete="off" aria-label="Buscar música">
+      <select id="src" aria-label="Fuente"><option value="all">Todas las fuentes</option></select>
+      <button class="btn" type="submit">Buscar</button>
+    </form>
+    <div id="msg" role="status"></div>
+    <ul class="results" id="results"></ul>
+    <div class="base"><span>Tu API está en</span><code id="base"></code><button class="copy" style="position:static" data-copy-base>Copiar URL</button></div>
+  </div>
+
+  <section id="fuentes">
+    <h2>Fuentes conectadas</h2>
+    <p class="sub">Las fuentes con punto gris necesitan una variable de entorno en Railway. Deezer e iTunes solo ofrecen fragmentos de 30 segundos.</p>
+    <div class="sources" id="sources"></div>
+  </section>
+
+  <section id="copiar">
+    <h2>Copia y pega</h2>
+    <p class="sub">Cada ejemplo ya lleva la dirección de esta API. Elige uno y pégalo tal cual.</p>
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <div class="codebox"><button class="copy" id="copycode">Copiar</button><pre id="code"></pre></div>
+  </section>
+
+  <section id="endpoints">
+    <h2>Endpoints</h2>
+    <p class="sub">Todos devuelven JSON, menos <code>/api/play</code>, que entrega el audio.</p>
+    <div class="scroll"><table>
+      <thead><tr><th>Ruta</th><th>Parámetros</th><th>Qué hace</th></tr></thead>
+      <tbody>
+        <tr><td><code>GET /api/sources</code></td><td>—</td><td>Lista las fuentes y si están activas.</td></tr>
+        <tr><td><code>GET /api/search</code></td><td><code>q</code>, <code>source</code> (all o lista), <code>limit</code> (1–25)</td><td>Busca y devuelve <code>results</code>, <code>by_source</code> y <code>errors</code>.</td></tr>
+        <tr><td><code>GET /api/resolve</code></td><td><code>source</code>, <code>id</code>, <code>proxy</code> (auto, 1, 0)</td><td>Devuelve <code>stream_url</code>, la dirección que pones en <code>&lt;audio&gt;</code>.</td></tr>
+        <tr><td><code>GET /api/play</code></td><td><code>t</code> (token firmado)</td><td>Reenvía el audio con soporte de saltos (Range).</td></tr>
+        <tr><td><code>GET /api/health</code></td><td>—</td><td>Estado y versión de yt-dlp.</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section>
+    <div class="note">Usa esta API solo con música que tengas derecho a reproducir. Las fuentes basadas en yt-dlp dependen de los términos de cada plataforma.</div>
+  </section>
+  <footer>MusicHub API · hecha para desplegar en Railway</footer>
+</div>
+
+<div id="bar" hidden>
+  <img id="cover" alt="">
+  <div id="now"><b id="ntitle"></b><span id="nartist"></span></div>
+  <audio id="audio" controls preload="none"></audio>
+</div>
+
+<script>
+(function () {
+  var O = location.origin;
+  var $ = function (s) { return document.querySelector(s); };
+  var audio = $("#audio"), msg = $("#msg");
+  $("#base").textContent = O;
+
+  function setMsg(text, isErr) { msg.textContent = text; msg.className = isErr ? "err" : ""; }
+  function fmt(sec) { if (!sec) return ""; var m = Math.floor(sec / 60), s = sec % 60; return m + ":" + (s < 10 ? "0" : "") + s; }
+  function api(path, params) {
+    var q = Object.keys(params || {}).map(function (k) { return encodeURIComponent(k) + "=" + encodeURIComponent(params[k]); }).join("&");
+    return fetch(O + path + (q ? "?" + q : "")).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (b) {
+        if (!r.ok) throw new Error(b.error || "HTTP " + r.status);
+        return b;
+      });
+    });
+  }
+
+  // Fuentes
+  api("/api/sources").then(function (d) {
+    var grid = $("#sources"), sel = $("#src");
+    d.sources.forEach(function (s) {
+      var card = document.createElement("div");
+      card.className = "src" + (s.available ? "" : " off");
+      var b = document.createElement("b");
+      var dot = document.createElement("span"); dot.className = "dot";
+      b.appendChild(dot); b.appendChild(document.createTextNode(s.name));
+      var p = document.createElement("p");
+      p.textContent = s.available ? s.description : s.reason;
+      card.appendChild(b); card.appendChild(p); grid.appendChild(card);
+      if (s.available) { var o = document.createElement("option"); o.value = s.id; o.textContent = s.name; sel.appendChild(o); }
+    });
+  }).catch(function (e) { setMsg("No se pudieron cargar las fuentes: " + e.message, true); });
+
+  // Buscar y reproducir
+  var current = null;
+  $("#form").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var q = $("#q").value.trim();
+    if (!q) { setMsg("Escribe algo para buscar.", true); return; }
+    setMsg("Buscando…"); $("#results").innerHTML = "";
+    api("/api/search", { q: q, source: $("#src").value, limit: 8 }).then(function (res) {
+      var bad = Object.keys(res.errors || {});
+      if (!res.results.length) {
+        setMsg("Sin resultados." + (bad.length ? " " + bad.map(function (k) { return k + ": " + res.errors[k]; }).join(" | ") : ""), true);
+        return;
+      }
+      setMsg(res.results.length + " resultados" + (bad.length ? " · sin respuesta: " + bad.join(", ") : ""));
+      res.results.forEach(function (t) { $("#results").appendChild(card(t)); });
+    }).catch(function (e) { setMsg(e.message, true); });
+  });
+
+  function card(t) {
+    var li = document.createElement("li");
+    var btn = document.createElement("button");
+    btn.type = "button"; btn.className = "track";
+    var img = document.createElement("img"); img.alt = ""; if (t.thumbnail) img.src = t.thumbnail;
+    var box = document.createElement("div");
+    var title = document.createElement("div"); title.className = "t"; title.textContent = t.title;
+    var meta = document.createElement("div"); meta.className = "a";
+    meta.textContent = [t.artist, fmt(t.duration), t.source].filter(Boolean).join(" · ");
+    if (!t.full) { var bd = document.createElement("span"); bd.className = "badge prev"; bd.textContent = "30 s"; meta.appendChild(bd); }
+    box.appendChild(title); box.appendChild(meta);
+    btn.appendChild(img); btn.appendChild(box); li.appendChild(btn);
+    btn.addEventListener("click", function () {
+      if (current) current.classList.remove("on");
+      btn.classList.add("on"); current = btn;
+      setMsg("Cargando audio…");
+      api("/api/resolve", { source: t.source, id: t.id }).then(function (r) {
+        audio.src = r.stream_url;
+        $("#bar").hidden = false;
+        $("#cover").src = t.thumbnail || ""; $("#ntitle").textContent = t.title; $("#nartist").textContent = t.artist;
+        return audio.play();
+      }).then(function () { setMsg("Reproduciendo: " + t.title); })
+        .catch(function (e) { setMsg("No se pudo reproducir: " + e.message, true); });
+    });
+    return li;
+  }
+
+  // Ejemplos para copiar
+  var S = "<" + "/script>";
+  var snippets = [
+    { name: "Reproductor listo (2 líneas)", lang: "html", code:
+      '<!-- Pega esto donde quieras el reproductor -->\n<div id="musica"></div>\n<script src="' + O + '/sdk.js">' + S + '\n<script>\n  MusicAPI.widget("#musica", { source: "all" });\n' + S },
+    { name: "HTML con SDK", lang: "html", code:
+      '<input id="q" placeholder="Buscar canción">\n<button id="go">Buscar</button>\n<ul id="lista"></ul>\n<audio id="audio" controls></audio>\n\n<script src="' + O + '/sdk.js">' + S + '\n<script>\n  document.getElementById("go").onclick = async function () {\n    var res = await MusicAPI.search(document.getElementById("q").value, { source: "youtube", limit: 8 });\n    var ul = document.getElementById("lista");\n    ul.innerHTML = "";\n    res.results.forEach(function (t) {\n      var li = document.createElement("li");\n      li.textContent = t.title + " — " + t.artist;\n      li.style.cursor = "pointer";\n      li.onclick = function () { MusicAPI.play(t, document.getElementById("audio")); };\n      ul.appendChild(li);\n    });\n  };\n' + S },
+    { name: "JavaScript (fetch)", lang: "js", code:
+      'const API = "' + O + '";\n\nconst res = await fetch(API + "/api/search?q=" + encodeURIComponent("daft punk") + "&source=soundcloud&limit=5");\nconst data = await res.json();\nconst track = data.results[0];\n\nconst r = await fetch(API + "/api/resolve?source=" + track.source + "&id=" + encodeURIComponent(track.id));\nconst { stream_url } = await r.json();\n\nnew Audio(stream_url).play();' },
+    { name: "Python", lang: "py", code:
+      'import requests\n\nAPI = "' + O + '"\n\nbusqueda = requests.get(API + "/api/search", params={"q": "daft punk", "source": "youtube", "limit": 5}, timeout=60).json()\npista = busqueda["results"][0]\nprint(pista["title"], "-", pista["artist"])\n\nr = requests.get(API + "/api/resolve", params={"source": pista["source"], "id": pista["id"]}, timeout=60).json()\nprint(r["stream_url"])' },
+    { name: "Bot de Discord", lang: "py", code:
+      'import discord, requests\n\nAPI = "' + O + '"\n\ndef buscar_stream(texto, fuente="youtube"):\n    b = requests.get(API + "/api/search", params={"q": texto, "source": fuente, "limit": 1}, timeout=60).json()\n    if not b["results"]:\n        return None, None\n    t = b["results"][0]\n    r = requests.get(API + "/api/resolve", params={"source": t["source"], "id": t["id"]}, timeout=60).json()\n    return t, r["stream_url"]\n\n# Dentro de tu comando, con vc = voice_client ya conectado:\n# t, url = buscar_stream("daft punk")\n# vc.play(discord.FFmpegPCMAudio(url,\n#     before_options="-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5",\n#     options="-vn"))' },
+    { name: "Node.js", lang: "js", code:
+      'const API = "' + O + '";\n\nconst busqueda = await (await fetch(`${API}/api/search?q=daft%20punk&source=audius&limit=3`)).json();\nconst pista = busqueda.results[0];\nconst { stream_url } = await (await fetch(`${API}/api/resolve?source=${pista.source}&id=${encodeURIComponent(pista.id)}`)).json();\nconsole.log(pista.title, stream_url);' },
+    { name: "curl", lang: "sh", code:
+      'curl "' + O + '/api/search?q=daft+punk&source=all&limit=5"\n\ncurl "' + O + '/api/resolve?source=youtube&id=VIDEO_ID"' }
+  ];
+  var tabs = $("#tabs"), code = $("#code"), active = 0;
+  function show(i) {
+    active = i; code.textContent = snippets[i].code;
+    Array.prototype.forEach.call(tabs.children, function (b, k) { b.setAttribute("aria-selected", k === i ? "true" : "false"); });
+  }
+  snippets.forEach(function (s, i) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "tab"; b.setAttribute("role", "tab"); b.textContent = s.name;
+    b.addEventListener("click", function () { show(i); });
+    tabs.appendChild(b);
+  });
+  show(0);
+
+  function copy(text, btn) {
+    var done = function () { var old = btn.textContent; btn.textContent = "Copiado"; setTimeout(function () { btn.textContent = old; }, 1400); };
+    if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text).then(done); return; }
+    var ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); done(); } catch (e) {} document.body.removeChild(ta);
+  }
+  $("#copycode").addEventListener("click", function (e) { copy(snippets[active].code, e.currentTarget); });
+  document.querySelector("[data-copy-base]").addEventListener("click", function (e) { copy(O, e.currentTarget); });
+})();
+</script>
+</body>
+</html>
