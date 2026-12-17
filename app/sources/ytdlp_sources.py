@@ -26,7 +26,7 @@ CACHE_DIR = os.path.join(tempfile.gettempdir(), "musichub_audio")
 CACHE_MAX_AGE = 3600
 # Títulos que indican videoclip / directo / letra, no la canción sola.
 _NOT_SONG = re.compile(
-    r"video\s*oficial|official\s*(music\s*)?video|videoclip|video\s*clip|music\s*video|"
+    r"video\s*oficial|oficial\s*video|official\s*(music\s*)?video|videoclip|video\s*clip|music\s*video|"
     r"lyric\s*video|video\s*lyric|\(video\)|\[video\]|en\s*vivo|\blive\b|reaction|"
     r"karaoke|tutorial|full\s*album|\bmix\b|podcast|entrevista|interview",
     re.I,
