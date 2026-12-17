@@ -90,7 +90,7 @@ footer{padding:40px 0;color:var(--mute);font-size:14px}
 <div class="wrap">
   <header class="top">
     <div class="brand"><i></i>MusicHub API</div>
-    <nav><a href="#fuentes">Fuentes</a><a href="#copiar">Copiar a tu HTML</a><a href="#endpoints">Endpoints</a><a href="/docs">Swagger</a></nav>
+    <nav><a href="#fuentes">Fuentes</a><a href="#copiar">Copiar a tu HTML</a><a href="#lovable">Lovable</a><a href="#endpoints">Endpoints</a><a href="/docs">Swagger</a></nav>
   </header>
 
   <div class="hero">
@@ -121,6 +121,28 @@ footer{padding:40px 0;color:var(--mute);font-size:14px}
     <div class="codebox"><button class="copy" id="copycode">Copiar</button><pre id="code"></pre></div>
   </section>
 
+  <section id="lovable">
+    <h2>Ejemplo completo para Lovable</h2>
+    <p class="sub">Un solo link, <code>/api/song</code>, devuelve la canción, el audio y la letra con tiempos. Pega el prompt en Lovable, o copia el componente React tal cual.</p>
+    <h3>1. Prompt para Lovable</h3>
+    <div class="codebox"><button class="copy" data-copy-id="lv-prompt">Copiar</button><pre id="lv-prompt"></pre></div>
+    <h3>2. Componente React (TypeScript)</h3>
+    <div class="codebox"><button class="copy" data-copy-id="lv-code">Copiar</button><pre id="lv-code"></pre></div>
+    <h3>3. Respuesta de <code>/api/song</code></h3>
+    <div class="codebox"><pre>{
+  "track": { "id": "...", "source": "youtube", "title": "Get Lucky", "artist": "Daft Punk", "duration": 249, "thumbnail": "..." },
+  "stream_url": "__API__/api/play?t=...",
+  "lyrics": {
+    "synced": true,
+    "lines": [ { "time": 31.59, "text": "Like the legend of the phoenix, huh" }, ... ],
+    "plain": "Like the legend of the phoenix...",
+    "lrc": "[00:31.59] Like the legend..."
+  },
+  "alternatives": [ { "id": "...", "title": "...", ... } ]
+}</pre></div>
+    <p class="sub">Si <code>lyrics</code> es <code>null</code> no hay letra para esa canción. Si defines <code>API_KEYS</code> en Railway, añade <code>&amp;key=TU_CLAVE</code> a cada llamada.</p>
+  </section>
+
   <section id="endpoints">
     <h2>Endpoints</h2>
     <p class="sub">Todos devuelven JSON, menos <code>/api/play</code>, que entrega el audio.</p>
@@ -131,6 +153,8 @@ footer{padding:40px 0;color:var(--mute);font-size:14px}
         <tr><td><code>GET /api/search</code></td><td><code>q</code>, <code>source</code> (all o lista), <code>limit</code> (1–100, por defecto 50)</td><td>Busca y devuelve <code>results</code>, <code>by_source</code> y <code>errors</code>.</td></tr>
         <tr><td><code>GET /api/resolve</code></td><td><code>source</code>, <code>id</code>, <code>proxy</code> (auto, 1, 0)</td><td>Devuelve <code>stream_url</code>, la dirección que pones en <code>&lt;audio&gt;</code>.</td></tr>
         <tr><td><code>GET /api/related</code></td><td><code>source</code>, <code>id</code> (una o varias, separadas por coma), <code>q</code>, <code>exclude</code></td><td>Canciones que siguen a la que suena (radio) mezcladas con tus gustos. Es lo que se reproduce después, no los resultados de la búsqueda.</td></tr>
+        <tr><td><code>GET /api/song</code></td><td><code>q</code>, <code>source</code></td><td>Todo en un solo link: la mejor coincidencia con <code>stream_url</code> y su letra sincronizada (<code>lyrics.lines</code>).</td></tr>
+        <tr><td><code>GET /api/lyrics</code></td><td><code>title</code>, <code>artist</code>, <code>duration</code></td><td>Letra sincronizada: <code>lines</code> = [{<code>time</code> en segundos, <code>text</code>}], más <code>lrc</code> y <code>plain</code>.</td></tr>
         <tr><td><code>GET /api/play</code></td><td><code>t</code> (token firmado)</td><td>Reenvía el audio con soporte de saltos (Range).</td></tr>
         <tr><td><code>GET /api/health</code></td><td>—</td><td>Estado y versión de yt-dlp.</td></tr>
       </tbody>
@@ -150,6 +174,196 @@ footer{padding:40px 0;color:var(--mute);font-size:14px}
   <audio id="audio" controls preload="none"></audio>
 </div>
 
+<script type="text/plain" id="lv-prompt-src">Crea un reproductor de música con letra sincronizada tipo karaoke usando esta API: __API__
+
+- Un buscador (texto + selector de fuente: youtube, soundcloud, audius, jamendo, archive).
+- Al buscar, llama a GET __API__/api/song?q=TEXTO&source=FUENTE. Devuelve { track, stream_url, lyrics, alternatives }.
+- Pon stream_url en un <audio controls> y reprodúcelo automáticamente.
+- lyrics.lines es [{ time, text }] con "time" en segundos. Resalta la línea activa según audio.currentTime (evento timeupdate), haz scroll automático a ella y que al tocar una línea salte a ese momento.
+- Si lyrics.synced es false usa lyrics.plain; si lyrics es null di que no hay letra.
+- Muestra "alternatives" como lista para elegir otra canción.
+- Muestra los errores que devuelva la API (campo "error").
+</script>
+<script type="text/plain" id="lv-code-src">// MusicPlayer.tsx — buscador + reproductor + letra sincronizada (karaoke)
+// Un solo link hace todo: GET /api/song?q=...  devuelve audio + letra con tiempos.
+import { useEffect, useMemo, useRef, useState } from "react";
+
+const API = "__API__";
+
+type Line = { time: number; text: string };
+type Track = { id: string; source: string; title: string; artist: string; thumbnail?: string | null };
+type Lyrics = { synced: boolean; lines: Line[]; plain?: string | null; title?: string; artist?: string };
+type Song = { track: Track; stream_url: string; lyrics: Lyrics | null; alternatives: Track[] };
+
+const SOURCES = ["youtube", "soundcloud", "audius", "jamendo", "archive"];
+
+export default function MusicPlayer() {
+  const [query, setQuery] = useState("");
+  const [source, setSource] = useState("youtube");
+  const [song, setSong] = useState<Song | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [now, setNow] = useState(0);
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const activeRef = useRef<HTMLParagraphElement>(null);
+
+  // Todo en un solo link: canción + audio + letra
+  async function load(url: string) {
+    setLoading(true);
+    setError("");
+    try {
+      const res = await fetch(url);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Error " + res.status);
+      setSong(data);
+    } catch (e: any) {
+      setSong(null);
+      setError(e.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function search(e: React.FormEvent) {
+    e.preventDefault();
+    if (!query.trim()) return;
+    load(`${API}/api/song?q=${encodeURIComponent(query)}&source=${source}`);
+  }
+
+  // Elegir otra canción de "alternatives": se busca con su título exacto
+  function pick(t: Track) {
+    load(`${API}/api/song?q=${encodeURIComponent(t.artist + " " + t.title)}&source=${t.source}`);
+  }
+
+  // Cuando llega una canción nueva, reproduce sola
+  useEffect(() => {
+    if (song && audioRef.current) {
+      audioRef.current.src = song.stream_url;
+      audioRef.current.play().catch(() => {});
+    }
+  }, [song]);
+
+  // Línea activa = la última cuyo "time" ya pasó
+  const lines = song?.lyrics?.lines ?? [];
+  const active = useMemo(() => {
+    let idx = -1;
+    for (let i = 0; i < lines.length; i++) {
+      if (lines[i].time <= now) idx = i;
+      else break;
+    }
+    return idx;
+  }, [lines, now]);
+
+  useEffect(() => {
+    activeRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [active]);
+
+  // Clic en una línea = saltar a ese momento
+  function seek(t: number) {
+    if (audioRef.current) audioRef.current.currentTime = t;
+  }
+
+  return (
+    <div className="mx-auto max-w-2xl p-6 space-y-4">
+      <form onSubmit={search} className="flex gap-2">
+        <input
+          className="flex-1 rounded border px-3 py-2"
+          placeholder="Artista y canción"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        <select className="rounded border px-2" value={source} onChange={(e) => setSource(e.target.value)}>
+          {SOURCES.map((s) => (
+            <option key={s}>{s}</option>
+          ))}
+        </select>
+        <button className="rounded bg-black px-4 py-2 text-white" disabled={loading}>
+          {loading ? "Buscando…" : "Buscar"}
+        </button>
+      </form>
+
+      {error && <p className="text-red-600">{error}</p>}
+
+      {song && (
+        <>
+          <div className="flex items-center gap-3">
+            {song.track.thumbnail && <img src={song.track.thumbnail} alt="" className="h-16 w-16 rounded object-cover" />}
+            <div>
+              <p className="font-semibold">{song.track.title}</p>
+              <p className="text-sm text-gray-500">{song.track.artist}</p>
+            </div>
+          </div>
+
+          <audio
+            ref={audioRef}
+            controls
+            className="w-full"
+            onTimeUpdate={(e) => setNow(e.currentTarget.currentTime)}
+          />
+
+          {/* Letra sincronizada */}
+          {song.lyrics?.synced ? (
+            <div className="h-80 overflow-y-auto rounded border p-4 text-center space-y-2">
+              {lines.map((l, i) => (
+                <p
+                  key={i}
+                  ref={i === active ? activeRef : undefined}
+                  onClick={() => seek(l.time)}
+                  className={
+                    "cursor-pointer transition " +
+                    (i === active ? "text-xl font-bold text-black" : "text-gray-400 hover:text-gray-600")
+                  }
+                >
+                  {l.text || "♪"}
+                </p>
+              ))}
+            </div>
+          ) : song.lyrics?.plain ? (
+            // Sin tiempos: se muestra la letra normal
+            <pre className="h-80 overflow-y-auto whitespace-pre-wrap rounded border p-4">{song.lyrics.plain}</pre>
+          ) : (
+            <p className="text-gray-500">No hay letra para esta canción.</p>
+          )}
+
+          {/* Otras coincidencias */}
+          {song.alternatives.length > 0 && (
+            <div>
+              <p className="mb-1 text-sm text-gray-500">¿No era esta?</p>
+              <ul className="space-y-1">
+                {song.alternatives.map((t) => (
+                  <li key={t.source + t.id}>
+                    <button className="text-left underline" onClick={() => pick(t)}>
+                      {t.title} — {t.artist}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+</script>
+<script>
+(function () {
+  ["lv-prompt", "lv-code"].forEach(function (id) {
+    var el = document.getElementById(id);
+    el.textContent = document.getElementById(id + "-src").textContent.replace(/__API__/g, location.origin);
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("#lovable pre"), function (pre) {
+    pre.textContent = pre.textContent.replace(/__API__/g, location.origin);
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-copy-id]"), function (btn) {
+    btn.addEventListener("click", function () {
+      navigator.clipboard.writeText(document.getElementById(btn.getAttribute("data-copy-id")).textContent).then(function () {
+        btn.textContent = "Copiado"; setTimeout(function () { btn.textContent = "Copiar"; }, 1500);
+      });
+    });
+  });
+})();
+</script>
 <script>
 (function () {
   var O = location.origin;
