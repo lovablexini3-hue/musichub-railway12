@@ -43,6 +43,16 @@
     return request("/api/search", { q: query, source: opts.source || "all", limit: opts.limit || 50 });
   }
 
+  // Canciones relacionadas (radio). `id` puede ser una lista separada por comas para mezclar gustos.
+  function related(track, opts) {
+    opts = opts || {};
+    var ids = opts.seeds && opts.seeds.length ? opts.seeds.join(",") : track.id;
+    return request("/api/related", {
+      source: track.source, id: ids, q: [track.artist, track.title].join(" "),
+      exclude: (opts.exclude || []).join(","), limit: opts.limit || 30
+    });
+  }
+
   function resolve(source, id, opts) {
     opts = opts || {};
     return request("/api/resolve", { source: source, id: id, proxy: opts.proxy });
@@ -106,6 +116,31 @@
     var msg = root.querySelector(".mhw-msg");
     var list = root.querySelector(".mhw-list");
     var audio = root.querySelector(".mhw-audio");
+    var queue = [], played = [];
+
+    // Al terminar una canción suena lo relacionado, no el resto de la búsqueda.
+    function playNext() {
+      var next = queue.shift();
+      if (!next) return;
+      startTrack(next, true);
+    }
+    function startTrack(track, fromQueue) {
+      msg.textContent = "Cargando audio...";
+      played.push(track.id);
+      if (!fromQueue) queue = [];
+      return play(track, audio).then(function () {
+        msg.textContent = "Reproduciendo: " + track.title;
+        if (queue.length < 5) {
+          related(track, { exclude: played.slice(-60) }).then(function (r) {
+            r.results.forEach(function (x) { queue.push(x); });
+          }).catch(function () {});
+        }
+      }).catch(function (e) {
+        msg.textContent = "No se pudo reproducir: " + e.message;
+        if (fromQueue) setTimeout(playNext, 800);
+      });
+    }
+    audio.addEventListener("ended", playNext);
 
     form.addEventListener("submit", function (ev) {
       ev.preventDefault();
@@ -140,9 +175,7 @@
           li.addEventListener("click", function () {
             Array.prototype.forEach.call(list.children, function (n) { n.classList.remove("on"); });
             li.classList.add("on");
-            msg.textContent = "Cargando audio...";
-            play(track, audio).then(function () { msg.textContent = "Reproduciendo: " + track.title; })
-              .catch(function (e) { msg.textContent = "No se pudo reproducir: " + e.message; });
+            startTrack(track, false);
           });
           list.appendChild(li);
         });
@@ -157,6 +190,7 @@
     setKey: function (key) { apiKey = key; },
     sources: sources,
     search: search,
+    related: related,
     resolve: resolve,
     streamUrl: streamUrl,
     play: play,
