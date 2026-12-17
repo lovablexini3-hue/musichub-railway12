@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import os
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -229,6 +230,14 @@ async def play(request: Request, t: str = Query(..., min_length=10)):
     data = read_token(t)
     if not data:
         raise HTTPException(403, "Token inválido o caducado")
+
+    if str(data["u"]).startswith("file:"):
+        from app.sources.ytdlp_sources import CACHE_DIR
+        path = os.path.realpath(data["u"][5:])
+        if not path.startswith(os.path.realpath(CACHE_DIR) + os.sep) or not os.path.isfile(path):
+            raise HTTPException(404, "Audio no disponible, vuelve a reproducir")
+        mime = {"m4a": "audio/mp4", "mp4": "audio/mp4", "webm": "audio/webm"}.get(path.rsplit(".", 1)[-1], "audio/mp4")
+        return FileResponse(path, media_type=mime, headers={"Cache-Control": "private, max-age=300"})
 
     headers = dict(data.get("h") or {})
     headers["Accept-Encoding"] = "identity"
