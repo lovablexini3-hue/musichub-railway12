@@ -271,6 +271,9 @@ class SoundCloudSource(Source):
             url = e.get("webpage_url") or e.get("url")
             if not url or not url.startswith(SOUNDCLOUD_PREFIXES):
                 continue
+            # SoundCloud devuelve solo 30 s en pistas de pago (Go+): no son canciones completas.
+            if e.get("duration") and e["duration"] <= 31:
+                continue
             thumbs = e.get("thumbnails") or []
             thumb = thumbs[-1].get("url") if thumbs and isinstance(thumbs[-1], dict) else e.get("thumbnail")
             out.append(make_track(

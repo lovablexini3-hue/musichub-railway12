@@ -82,6 +82,24 @@ footer{padding:40px 0;color:var(--mute);font-size:14px}
 #now span{font-size:13px;color:#aab3c8}
 #next{background:none;border:1px solid #556;color:#fff;border-radius:8px;font-size:18px;padding:6px 10px;cursor:pointer}
 #bar audio{flex:1;min-width:0;height:40px}
+#lbtn{background:none;border:1px solid #556;color:#fff;border-radius:8px;font:inherit;font-size:14px;padding:7px 12px;cursor:pointer}
+#lbtn[aria-pressed="true"]{background:#fff;color:var(--ink)}
+#lyr{position:fixed;left:0;right:0;top:0;bottom:66px;z-index:9;display:flex;flex-direction:column;color:#fff;background:linear-gradient(180deg,#3b2a7a 0%,#1b1440 60%,#0e0b24 100%)}
+#lyr[hidden]{display:none}
+.lhead{display:flex;align-items:center;gap:14px;padding:18px 24px}
+.lhead img{width:56px;height:56px;border-radius:8px;object-fit:cover;background:#2b3347}
+.lhead b{display:block;font-size:18px}.lhead span{font-size:14px;color:#c9c3ee}
+#lclose{margin-left:auto;background:none;border:1px solid #6b5fb5;color:#fff;border-radius:8px;padding:6px 12px;font:inherit;cursor:pointer}
+#llines{flex:1;overflow-y:auto;padding:30vh 24px;text-align:left;max-width:860px;margin:0 auto;width:100%;scrollbar-width:none;
+  -webkit-mask-image:linear-gradient(transparent,#000 18%,#000 82%,transparent);mask-image:linear-gradient(transparent,#000 18%,#000 82%,transparent)}
+#llines::-webkit-scrollbar{display:none}
+#llines p{margin:0 0 18px;font-size:clamp(24px,4vw,40px);font-weight:800;line-height:1.2;color:rgba(255,255,255,.35);cursor:pointer;transition:color .3s,transform .3s;transform-origin:left center}
+#llines p:hover{color:rgba(255,255,255,.65)}
+#llines p.on{color:#fff;transform:scale(1.04)}
+#llines p.past{color:rgba(255,255,255,.5)}
+#llines .plain{white-space:pre-wrap;font-size:22px;font-weight:600;color:#e6e2ff;cursor:default}
+#llines .none{font-size:20px;font-weight:600;color:#c9c3ee;cursor:default}
+@media (prefers-reduced-motion:reduce){#llines p{transition:none}}
 @media (max-width:640px){#bar{flex-wrap:wrap}#now{flex-basis:100%}nav a{margin-left:12px}}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 </style>
@@ -110,7 +128,7 @@ footer{padding:40px 0;color:var(--mute);font-size:14px}
 
   <section id="fuentes">
     <h2>Fuentes conectadas</h2>
-    <p class="sub">Las fuentes con punto gris necesitan una variable de entorno en Railway. iTunes solo ofrece fragmentos de 30 segundos.</p>
+    <p class="sub">Las fuentes con punto gris necesitan una variable de entorno en Railway.</p>
     <div class="sources" id="sources"></div>
   </section>
 
@@ -167,9 +185,15 @@ footer{padding:40px 0;color:var(--mute);font-size:14px}
   <footer>MusicHub API · hecha para desplegar en Railway</footer>
 </div>
 
+<div id="lyr" hidden>
+  <div class="lhead"><img id="lcover" alt=""><div><b id="ltitle"></b><span id="lartist"></span></div><button id="lclose" type="button">Cerrar</button></div>
+  <div id="llines" aria-live="off"></div>
+</div>
+
 <div id="bar" hidden>
   <img id="cover" alt="">
   <div id="now"><b id="ntitle"></b><span id="nartist"></span></div>
+  <button id="lbtn" type="button" aria-pressed="false" title="Letra sincronizada">Letra</button>
   <button id="next" type="button" title="Siguiente">⏭</button>
   <audio id="audio" controls preload="none"></audio>
 </div>
@@ -451,12 +475,53 @@ export default function MusicPlayer() {
       renderQueue();
     }).catch(function () {}).then(function () { refilling = false; });
   }
+  // Letra sincronizada estilo Spotify
+  var lyr = { lines: [], els: [], active: -1, token: 0 };
+  var lyrPanel = $("#lyr"), lyrBox = $("#llines"), lbtn = $("#lbtn");
+  function showLyrics(on) { lyrPanel.hidden = !on; lbtn.setAttribute("aria-pressed", on ? "true" : "false"); }
+  lbtn.addEventListener("click", function () { showLyrics(lyrPanel.hidden); });
+  $("#lclose").addEventListener("click", function () { showLyrics(false); });
+  function lyrText(cls, text) { lyrBox.innerHTML = ""; var p = document.createElement("p"); p.className = cls; p.textContent = text; lyrBox.appendChild(p); }
+  function loadLyrics(t) {
+    var token = ++lyr.token;
+    lyr.lines = []; lyr.els = []; lyr.active = -1;
+    $("#lcover").src = t.thumbnail || ""; $("#ltitle").textContent = t.title; $("#lartist").textContent = t.artist;
+    lyrText("none", "Buscando la letra…");
+    var params = { title: t.title, artist: t.artist || "" };
+    if (t.duration) params.duration = t.duration;
+    api("/api/lyrics", params).then(function (d) {
+      if (token !== lyr.token) return;
+      if (!d.synced) { lyrText(d.plain ? "plain" : "none", d.plain || "No hay letra para esta canción."); return; }
+      lyrBox.innerHTML = "";
+      lyr.lines = d.lines;
+      d.lines.forEach(function (l) {
+        var p = document.createElement("p"); p.textContent = l.text || "♪";
+        p.addEventListener("click", function () { audio.currentTime = l.time; audio.play(); });
+        lyrBox.appendChild(p); lyr.els.push(p);
+      });
+      syncLyrics(true);
+    }).catch(function () { if (token === lyr.token) lyrText("none", "No hay letra para esta canción."); });
+  }
+  function syncLyrics(jump) {
+    if (!lyr.lines.length) return;
+    var now = audio.currentTime + 0.25, idx = -1;
+    for (var i = 0; i < lyr.lines.length; i++) { if (lyr.lines[i].time <= now) idx = i; else break; }
+    if (idx === lyr.active) return;
+    lyr.active = idx;
+    lyr.els.forEach(function (el, i) { el.className = i === idx ? "on" : (i < idx ? "past" : ""); });
+    if (idx >= 0 && !lyrPanel.hidden) lyr.els[idx].scrollIntoView({ behavior: jump ? "auto" : "smooth", block: "center" });
+  }
+  audio.addEventListener("timeupdate", function () { syncLyrics(false); });
+  audio.addEventListener("seeked", function () { syncLyrics(false); });
+  lbtn.addEventListener("click", function () { syncLyrics(true); });
+
   function playTrack(t, fromQueue) {
     setMsg("Cargando audio…");
     played.push(t.id); recordPlay(t); playing = t;
     return api("/api/resolve", { source: t.source, id: t.id }).then(function (r) {
       audio.src = r.stream_url;
       $("#bar").hidden = false;
+      loadLyrics(t); showLyrics(true);
       $("#cover").src = t.thumbnail || ""; $("#ntitle").textContent = t.title; $("#nartist").textContent = t.artist;
       return audio.play();
     }).then(function () {
