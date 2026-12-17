@@ -1,8 +1,9 @@
 import asyncio
+import html
 import re
 
 from app.config import settings
-from app.sources.base import Source, SourceError, make_stream, make_track
+from app.sources.base import Source, SourceError, fetch_json, make_stream, make_track
 
 YOUTUBE_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
 SOUNDCLOUD_PREFIXES = ("https://soundcloud.com/", "https://api.soundcloud.com/", "https://on.soundcloud.com/")
@@ -18,6 +19,43 @@ MIME = {
 }
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
 _sem = asyncio.Semaphore(4)
+_ISO_DUR = re.compile(r"^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$")
+API = "https://www.googleapis.com/youtube/v3/"
+
+
+def _iso_seconds(value):
+    m = _ISO_DUR.match(value or "")
+    if not m:
+        return None
+    h, mi, s = [int(x or 0) for x in m.groups()]
+    return h * 3600 + mi * 60 + s
+
+
+async def api_search(query, limit):
+    """Búsqueda con YouTube Data API v3 (no pasa por yt-dlp, no la afecta el bloqueo de IP)."""
+    key = settings.youtube_api_key
+    found = await fetch_json(API + "search", {
+        "part": "snippet", "type": "video", "q": query,
+        "maxResults": limit, "videoCategoryId": "10", "key": key,
+    })
+    items = [i for i in found.get("items", []) if (i.get("id") or {}).get("videoId")]
+    if not items:
+        return []
+    ids = [i["id"]["videoId"] for i in items]
+    details = await fetch_json(API + "videos", {"part": "contentDetails", "id": ",".join(ids), "key": key})
+    durations = {d["id"]: _iso_seconds(d["contentDetails"].get("duration")) for d in details.get("items", [])}
+    out = []
+    for i in items:
+        vid = i["id"]["videoId"]
+        sn = i.get("snippet") or {}
+        thumbs = sn.get("thumbnails") or {}
+        thumb = (thumbs.get("high") or thumbs.get("medium") or thumbs.get("default") or {}).get("url")
+        out.append({
+            "id": vid, "title": html.unescape(sn.get("title") or ""),
+            "uploader": html.unescape(sn.get("channelTitle") or ""),
+            "duration": durations.get(vid), "thumb": thumb,
+        })
+    return out
 
 
 def _opts(extra=None):
@@ -114,6 +152,16 @@ class YouTubeSource(Source):
     homepage = "https://github.com/yt-dlp/yt-dlp"
 
     async def search(self, query, limit):
+        if settings.youtube_api_key:
+            try:
+                results = await api_search(query, limit)
+                return [make_track(
+                    self.id, r["id"], r["title"], r["uploader"], r["duration"],
+                    r["thumb"] or "https://i.ytimg.com/vi/%s/mqdefault.jpg" % r["id"],
+                    "https://www.youtube.com/watch?v=" + r["id"],
+                ) for r in results]
+            except SourceError:
+                pass  # cuota agotada o clave inválida: cae a yt-dlp
         entries = await run_search("ytsearch", query, limit)
         out = []
         for e in entries:

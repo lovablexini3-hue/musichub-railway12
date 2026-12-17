@@ -54,6 +54,7 @@ class Settings(object):
         self.cors_origins = _csv("CORS_ORIGINS") or ["*"]
         self.jamendo_client_id = os.getenv("JAMENDO_CLIENT_ID", "").strip()
         self.ytdlp_proxy = os.getenv("YTDLP_PROXY", "").strip()
+        self.youtube_api_key = os.getenv("YOUTUBE_API_KEY", "").strip()
         self.public_base_url = os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/")
         self.search_ttl = _int("SEARCH_CACHE_TTL", 300)
         self.resolve_ttl = _int("RESOLVE_CACHE_TTL", 1200)
