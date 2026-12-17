@@ -1,3 +1,4 @@
+import json
 import os
 import secrets
 import tempfile
@@ -15,6 +16,32 @@ def _int(name, default):
 
 def _csv(name):
     return [x.strip() for x in os.getenv(name, "").split(",") if x.strip()]
+
+
+def _cookies_to_netscape(raw):
+    """Acepta cookies.txt (Netscape) o el JSON exportado por extensiones del navegador."""
+    raw = raw.strip()
+    if not raw.startswith(("[", "{")):
+        return raw.replace("\\n", "\n")
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return raw
+    if isinstance(data, dict):
+        data = data.get("cookies") or []
+    lines = ["# Netscape HTTP Cookie File"]
+    for c in data:
+        if not isinstance(c, dict) or not c.get("name"):
+            continue
+        domain = c.get("domain") or ""
+        sub = "FALSE" if c.get("hostOnly") else "TRUE"
+        exp = int(c.get("expirationDate") or 0)
+        lines.append("\t".join([
+            domain, sub, c.get("path") or "/",
+            "TRUE" if c.get("secure") else "FALSE", str(exp),
+            c["name"], str(c.get("value", "")),
+        ]))
+    return "\n".join(lines) + "\n"
 
 
 class Settings(object):
@@ -39,7 +66,7 @@ class Settings(object):
         if cookies.strip():
             path = os.path.join(tempfile.gettempdir(), "ytdlp_cookies.txt")
             with open(path, "w", encoding="utf-8") as fh:
-                fh.write(cookies.replace("\\n", "\n"))
+                fh.write(_cookies_to_netscape(cookies))
             self.cookie_file = path
 
 
