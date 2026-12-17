@@ -104,8 +104,7 @@ async def api_search(query, limit):
     key = settings.youtube_api_key
     found = await fetch_json(API + "search", {
         "part": "snippet", "type": "video", "q": query,
-        "maxResults": min(50, limit * 3), "videoCategoryId": "10", "key": key,
-        "regionCode": settings.youtube_region, "relevanceLanguage": settings.youtube_lang,
+        "maxResults": 50, "videoCategoryId": "10", "key": key,
     })
     items = [i for i in found.get("items", []) if (i.get("id") or {}).get("videoId")]
     if not items:

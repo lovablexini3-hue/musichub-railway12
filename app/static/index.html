@@ -125,7 +125,7 @@ footer{padding:40px 0;color:var(--mute);font-size:14px}
       <thead><tr><th>Ruta</th><th>Parámetros</th><th>Qué hace</th></tr></thead>
       <tbody>
         <tr><td><code>GET /api/sources</code></td><td>—</td><td>Lista las fuentes y si están activas.</td></tr>
-        <tr><td><code>GET /api/search</code></td><td><code>q</code>, <code>source</code> (all o lista), <code>limit</code> (1–25)</td><td>Busca y devuelve <code>results</code>, <code>by_source</code> y <code>errors</code>.</td></tr>
+        <tr><td><code>GET /api/search</code></td><td><code>q</code>, <code>source</code> (all o lista), <code>limit</code> (1–100, por defecto 50)</td><td>Busca y devuelve <code>results</code>, <code>by_source</code> y <code>errors</code>.</td></tr>
         <tr><td><code>GET /api/resolve</code></td><td><code>source</code>, <code>id</code>, <code>proxy</code> (auto, 1, 0)</td><td>Devuelve <code>stream_url</code>, la dirección que pones en <code>&lt;audio&gt;</code>.</td></tr>
         <tr><td><code>GET /api/play</code></td><td><code>t</code> (token firmado)</td><td>Reenvía el audio con soporte de saltos (Range).</td></tr>
         <tr><td><code>GET /api/health</code></td><td>—</td><td>Estado y versión de yt-dlp.</td></tr>
@@ -187,7 +187,7 @@ footer{padding:40px 0;color:var(--mute);font-size:14px}
     var q = $("#q").value.trim();
     if (!q) { setMsg("Escribe algo para buscar.", true); return; }
     setMsg("Buscando…"); $("#results").innerHTML = "";
-    api("/api/search", { q: q, source: $("#src").value, limit: 8 }).then(function (res) {
+    api("/api/search", { q: q, source: $("#src").value, limit: 50 }).then(function (res) {
       var bad = Object.keys(res.errors || {});
       if (!res.results.length) {
         setMsg("Sin resultados." + (bad.length ? " " + bad.map(function (k) { return k + ": " + res.errors[k]; }).join(" | ") : ""), true);

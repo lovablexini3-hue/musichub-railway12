@@ -69,13 +69,11 @@ class Settings(object):
         self.jamendo_client_id = os.getenv("JAMENDO_CLIENT_ID", "").strip()
         self.ytdlp_proxy = _proxy(os.getenv("YTDLP_PROXY", ""))
         self.youtube_api_key = os.getenv("YOUTUBE_API_KEY", "").strip()
-        self.youtube_region = os.getenv("YOUTUBE_REGION", "MX").strip() or "MX"
-        self.youtube_lang = os.getenv("YOUTUBE_LANG", "es").strip() or "es"
         self.public_base_url = os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/")
         self.search_ttl = _int("SEARCH_CACHE_TTL", 300)
         self.resolve_ttl = _int("RESOLVE_CACHE_TTL", 1200)
         self.token_ttl = _int("TOKEN_TTL", 3600)
-        self.max_limit = 25
+        self.max_limit = 100
         self.app_name = "MusicHub"
         self.cookie_file = None
 

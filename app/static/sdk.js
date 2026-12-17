@@ -40,7 +40,7 @@
 
   function search(query, opts) {
     opts = opts || {};
-    return request("/api/search", { q: query, source: opts.source || "all", limit: opts.limit || 10 });
+    return request("/api/search", { q: query, source: opts.source || "all", limit: opts.limit || 50 });
   }
 
   function resolve(source, id, opts) {
@@ -113,7 +113,7 @@
       if (!q) return;
       msg.textContent = "Buscando...";
       list.innerHTML = "";
-      search(q, { source: opts.source || "all", limit: opts.limit || 10 }).then(function (res) {
+      search(q, { source: opts.source || "all", limit: opts.limit || 50 }).then(function (res) {
         var errs = Object.keys(res.errors || {});
         msg.textContent = res.results.length
           ? res.results.length + " resultados" + (errs.length ? " (sin respuesta: " + errs.join(", ") + ")" : "")
