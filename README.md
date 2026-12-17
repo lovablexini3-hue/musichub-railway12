@@ -10,7 +10,6 @@ SDK de JavaScript y ejemplos para copiar y pegar. Lista para Railway.
 | YouTube (yt-dlp) | completo | nada (ver aviso de bloqueos) |
 | YouTube Music (ytmusicapi + yt-dlp) | completo | nada |
 | SoundCloud (yt-dlp) | completo | nada |
-| Radio Browser (emisoras en directo) | directo | nada |
 | Audius | completo | nada |
 | Internet Archive | completo | nada |
 | Jamendo | completo | `JAMENDO_CLIENT_ID` (gratis) |
